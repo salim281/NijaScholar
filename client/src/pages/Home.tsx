@@ -32,6 +32,8 @@ type CvData = {
   education: string;
 };
 
+type CvTemplateId = "classic" | "modern" | "sidebar" | "academic" | "minimal" | "bold" | "elegant" | "compact" | "creative" | "technical";
+
 const emptyCv: CvData = {
   name: "",
   email: "",
@@ -45,6 +47,33 @@ const emptyCv: CvData = {
   experience: "",
   education: "",
 };
+
+const exampleCv: CvData = {
+  name: "Amira Yusuf",
+  email: "amira.yusuf@example.com",
+  phone: "+234 800 000 0000",
+  location: "Kano, Nigeria",
+  course: "B.Sc. Computer Science",
+  institution: "Bayero University Kano",
+  level: "300 Level · Expected 2027",
+  summary: "Computer science undergraduate interested in accessible digital tools and education technology. Enjoys learning collaboratively and turning coursework into practical projects. Seeking opportunities to grow through research, volunteering and student programmes.",
+  skills: "Python, Research, Microsoft Excel, Technical writing, Teamwork",
+  experience: "Student Volunteer · Faculty Study Group (sample)\nHelped organise peer study sessions and shared course resources with classmates.\n\nCourse Project Contributor (sample)\nWorked with a small class team on a student study-planner prototype; contributed research and documentation.",
+  education: "Relevant coursework: Programming Fundamentals, Data Structures, Database Systems\nClass project: Student study-planner prototype\nAdd your actual awards, results or GPA here if relevant.",
+};
+
+const cvTemplates: { id: CvTemplateId; name: string; description: string }[] = [
+  { id: "classic", name: "Classic", description: "Balanced green headings" },
+  { id: "modern", name: "Modern", description: "Clean accent rail" },
+  { id: "sidebar", name: "Sidebar", description: "Strong left rule" },
+  { id: "academic", name: "Academic", description: "Traditional serif" },
+  { id: "minimal", name: "Minimal", description: "Quiet, open spacing" },
+  { id: "bold", name: "Bold", description: "High-contrast header" },
+  { id: "elegant", name: "Elegant", description: "Centered, refined type" },
+  { id: "compact", name: "Compact", description: "Tight, space-saving" },
+  { id: "creative", name: "Creative", description: "Expressive color details" },
+  { id: "technical", name: "Technical", description: "Structured blue accents" },
+];
 
 function OpportunityCard({ item }: { item: Scholarship }) {
   return (
@@ -70,16 +99,16 @@ function OpportunityCard({ item }: { item: Scholarship }) {
   );
 }
 
-function CvPreview({ data }: { data: CvData }) {
+function CvPreview({ data, template, isExample }: { data: CvData; template: CvTemplateId; isExample: boolean }) {
   const skills = data.skills.split(/[,\n]/).map((skill) => skill.trim()).filter(Boolean);
   const hasContact = data.email || data.phone || data.location;
   const hasEducation = data.education || data.course || data.institution || data.level;
 
   return (
-    <article className="cv-paper" id="cv-paper" aria-label="Live CV preview">
+    <article className={`cv-paper cv-template-${template}`} id="cv-paper" aria-label={`${cvTemplates.find((item) => item.id === template)?.name} CV live preview`}>
       <div className="cv-paper-top">
         <span className="cv-monogram"><FileText size={18} /></span>
-        <span className="cv-paper-label">CURRICULUM VITAE</span>
+        <span className="cv-paper-label">{isExample ? "ILLUSTRATIVE EXAMPLE · EDIT BEFORE USE" : "CURRICULUM VITAE"}</span>
       </div>
       <h2 className="cv-name">{data.name || <span className="cv-muted cv-placeholder">Your Name</span>}</h2>
       <p className="cv-headline">{[data.course, data.level].filter(Boolean).join(" · ") || <span className="cv-placeholder">Student · Add your course and level</span>}</p>
@@ -112,7 +141,7 @@ function CvPreview({ data }: { data: CvData }) {
         <h3>SKILLS</h3>
         {skills.length > 0 ? <div className="cv-skill-list">{skills.map((skill) => <span key={skill}>{skill}</span>)}</div> : <p className="cv-muted cv-placeholder">Add skills you can demonstrate.</p>}
       </section>
-      <p className="cv-footnote">Prepared by you · Review every detail before sending</p>
+      <p className="cv-footnote">{isExample ? "Illustrative sample only · Replace with your true details before applying" : "Prepared by you · Review every detail before sending"}</p>
     </article>
   );
 }
@@ -202,8 +231,33 @@ function ScholarshipFinder() {
 
 function CvBuilder() {
   const [data, setData] = useState<CvData>(emptyCv);
+  const [template, setTemplate] = useState<CvTemplateId>("classic");
+  const [isExample, setIsExample] = useState(false);
+  const [confirmExample, setConfirmExample] = useState(false);
+  const [exampleStatus, setExampleStatus] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "unavailable">("idle");
-  const update = (field: keyof CvData, value: string) => setData((previous) => ({ ...previous, [field]: value }));
+  const update = (field: keyof CvData, value: string) => {
+    setData((previous) => ({ ...previous, [field]: value }));
+    setExampleStatus("");
+  };
+  const markExampleAsPersonal = () => {
+    setIsExample(false);
+    setExampleStatus("Sample label removed. Review every detail before sending your CV.");
+  };
+  const loadExample = () => {
+    setData(exampleCv);
+    setIsExample(true);
+    setConfirmExample(false);
+    setExampleStatus("Illustrative example loaded. Replace sample details with your own true information before applying.");
+  };
+  const requestExample = () => {
+    if (Object.values(data).some((value) => value.trim().length > 0)) {
+      setConfirmExample(true);
+      setExampleStatus("");
+      return;
+    }
+    loadExample();
+  };
   const fields: { key: keyof CvData; label: string; placeholder: string; type?: "textarea" }[] = [
     { key: "name", label: "Full name", placeholder: "e.g. Amina Yusuf" },
     { key: "email", label: "Email address", placeholder: "amina@email.com" },
@@ -220,6 +274,7 @@ function CvBuilder() {
 
   const copyCv = async () => {
     const lines = [
+      ...(isExample ? ["ILLUSTRATIVE SAMPLE — replace with your true information before applying"] : []),
       data.name.toUpperCase(),
       [data.course, data.level].filter(Boolean).join(" | "),
       [data.location, data.email, data.phone].filter(Boolean).join(" | "),
@@ -249,7 +304,10 @@ function CvBuilder() {
 
       <div className="cv-workspace">
         <div className="cv-form-panel">
-          <div className="form-panel-title"><div className="form-icon"><FileText size={19} /></div><div><h3>Your details</h3><p>Fill in what you have; you can come back to the rest.</p></div></div>
+          <div className="form-panel-title"><div className="form-icon"><FileText size={19} /></div><div className="form-panel-heading"><div><h3>Your details</h3><p>Fill in what you have; you can come back to the rest.</p></div><button className="button button-secondary example-button" onClick={requestExample}><Sparkles size={15} />Load CV Example</button></div></div>
+          {confirmExample && <div className="example-confirm" role="alert"><p>This will replace the details currently in your form. Your current CV stays untouched unless you choose to continue.</p><div><button className="button button-primary" onClick={loadExample}>Replace with example</button><button className="button button-secondary" onClick={() => setConfirmExample(false)}>Keep my details</button></div></div>}
+          {exampleStatus && <p className="example-feedback" role="status">{exampleStatus}</p>}
+          {isExample && <div className="example-disclaimer"><p>Sample details are illustrative only. Replace them with accurate information about yourself before using this CV.</p><button type="button" onClick={markExampleAsPersonal}>I’ve replaced the sample details</button></div>}
           <div className="cv-fields">
             {fields.map((field) => (
               <label className={`cv-field ${field.type === "textarea" ? "cv-field-wide" : ""}`} key={field.key}>
@@ -269,7 +327,7 @@ function CvBuilder() {
           {copyStatus === "unavailable" && <p className="copy-feedback" role="status">Clipboard access is unavailable. Select the preview text and copy it manually.</p>}
           <p className="privacy-note"><ShieldCheck size={15} />Your information is not uploaded or saved by this tool.</p>
         </div>
-        <div className="cv-preview-panel"><div className="preview-toolbar"><span><span className="preview-dot" />LIVE PREVIEW</span><span>US Letter · A4 friendly</span></div><CvPreview data={data} /></div>
+        <div className="cv-preview-panel"><div className="preview-toolbar"><span><span className="preview-dot" />LIVE PREVIEW</span><span>US Letter · A4 friendly</span></div><div className="template-picker" role="group" aria-label="Choose a CV template"><div className="template-picker-heading"><strong>Choose a template</strong><span>{cvTemplates.length} styles</span></div><div className="template-grid">{cvTemplates.map((item) => <button key={item.id} type="button" className={`template-option ${template === item.id ? "is-selected" : ""}`} aria-pressed={template === item.id} aria-label={`${item.name}: ${item.description}`} onClick={() => setTemplate(item.id)}><span className={`template-swatch template-swatch-${item.id}`} aria-hidden="true"><i /><i /><i /></span><strong>{item.name}</strong><small>{item.description}</small></button>)}</div></div><CvPreview data={data} template={template} isExample={isExample} /></div>
       </div>
       <p className="cv-disclaimer">Tip: tailor your profile to each application, check your contact details, and only include skills and achievements you can discuss.</p>
     </section>
