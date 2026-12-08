@@ -158,8 +158,24 @@ button { cursor: pointer; }
 .opportunity-card:hover { transform: translateY(-3px); box-shadow: 0 13px 30px rgba(30,52,38,.08); border-color: #c8d7c6; }
 .card-topline, .card-bottomline { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
 .category-pill { color: #4d745a; background: #edf4e8; padding: 5px 8px; font-size: 8px; line-height: 1; font-weight: 700; border-radius: 99px; }
-.cycle-note { color: #8d7950; font-size: 8px; font-weight: 650; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
-.status-dot { width: 5px; height: 5px; border-radius: 50%; background: #d7a845; }
+.card-badges { min-width: 0; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.cycle-note { color: #68756a; font-size: 8px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.cycle-open { color: #246846; }
+.cycle-upcoming { color: #946118; }
+.cycle-closed { color: #80544a; }
+.status-dot { width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: #9ca99c; }
+.cycle-open .status-dot { background: #4d9a69; }
+.cycle-upcoming .status-dot { background: #d7a845; }
+.cycle-closed .status-dot { background: #b56b5e; }
+.fee-pill { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; border: 1px solid #d9e9da; border-radius: 99px; color: #236444; background: #edf7ed; font-size: 7px; line-height: 1; font-weight: 800; white-space: nowrap; }
+.deadline-block { margin-top: 11px; padding: 9px 10px; border-left: 2px solid #c4d78d; background: #f6f7ef; }
+.deadline-block > strong { display: block; margin-bottom: 4px; color: #48604e; font-size: 8px; text-transform: uppercase; letter-spacing: .55px; }
+.deadline-block p { margin: 0; color: #58675a; font-size: 9px; line-height: 1.5; }
+.deadline-block a, .eligibility-line a { display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; color: #397653; font-size: 8px; font-weight: 750; }
+.deadline-block a:hover, .eligibility-line a:hover { text-decoration: underline; }
+.eligibility-line { margin: 10px 0 12px; color: #59675d; font-size: 9px; line-height: 1.55; }
+.eligibility-line strong { color: #344b3a; }
+.eligibility-line a { margin: 0 0 0 2px; vertical-align: middle; }
 .opportunity-card h3 { margin: 18px 0 4px; font-size: 15px; line-height: 1.35; letter-spacing: -.25px; color: var(--forest); }
 .provider-name { margin: 0; color: #869084; font-size: 10px; }
 .opportunity-summary { margin: 12px 0 14px; color: #617066; font-size: 10px; line-height: 1.65; }
@@ -168,6 +184,7 @@ button { cursor: pointer; }
 .opportunity-meta svg { color: #6f9477; flex-shrink: 0; }
 .card-bottomline { padding-top: 11px; border-top: 1px solid #eef0e7; }
 .funding-label { color: #3e5949; font-size: 9px; font-weight: 700; }
+.card-actions { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; }
 .card-bottomline a { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 9px; font-weight: 800; }
 .card-bottomline a:hover { text-decoration: underline; }
 .empty-results { display: flex; align-items: center; flex-direction: column; text-align: center; padding: 50px 20px; margin-top: 18px; border: 1px dashed #d7ddd0; border-radius: 9px; color: #798579; }
@@ -200,7 +217,24 @@ button { cursor: pointer; }
 .form-icon { width: 36px; height: 36px; display: grid; place-items: center; color: var(--green); background: #eaf3e8; border-radius: 9px; }
 .form-panel-title h3 { margin: 0 0 3px; color: var(--forest); font-size: 13px; }
 .form-panel-title p { margin: 0; color: #7c877b; font-size: 9px; }
+.cv-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 15px 0 3px; }
+.cv-progress-step { min-width: 0; display: flex; align-items: center; gap: 6px; color: #8a9488; }
+.cv-progress-step > span { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; border: 1px solid #d8dfd4; border-radius: 50%; background: #fff; font-size: 9px; font-weight: 800; }
+.cv-progress-step > strong { font-size: 8px; line-height: 1.25; font-weight: 650; }
+.cv-progress-step.is-current { color: var(--forest); }
+.cv-progress-step.is-current > span, .cv-progress-step.is-complete > span { border-color: var(--green); color: #fff; background: var(--green); }
+.cv-progress-step.is-current > strong { font-weight: 800; }
 .cv-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; padding-top: 16px; }
+.cv-review-summary { padding: 16px 0 2px; }
+.cv-review-summary h4 { margin: 0 0 5px; color: var(--forest); font-size: 12px; }
+.cv-review-summary > p { margin: 0 0 12px; color: #748074; font-size: 9px; line-height: 1.5; }
+.cv-review-summary dl { display: grid; gap: 8px; max-height: 305px; overflow: auto; margin: 0; }
+.cv-review-summary dl > div { padding: 0 0 7px; border-bottom: 1px solid #eef0e8; }
+.cv-review-summary dt { margin-bottom: 2px; color: #809080; font-size: 8px; font-weight: 750; text-transform: uppercase; letter-spacing: .5px; }
+.cv-review-summary dd { margin: 0; color: #37483c; font-size: 9px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.cv-step-actions { justify-content: space-between; }
+.cv-back-icon { transform: rotate(90deg); }
+.cv-application-focus h3 { color: #8f5c30; }
 .cv-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cv-field-wide { grid-column: 1 / -1; }
 .cv-field > span { color: #425447; font-size: 9px; font-weight: 750; }
@@ -376,6 +410,8 @@ button { cursor: pointer; }
   .results-row span { display: block; margin-left: 0; }
   .opportunity-grid { grid-template-columns: 1fr; gap: 10px; }
   .opportunity-card { min-height: unset; padding: 17px; }
+  .card-topline { align-items: flex-start; }
+  .card-badges { max-width: 55%; }
   .opportunity-card h3 { margin-top: 15px; }
   .opportunity-summary { margin-bottom: 12px; }
   .verification-note { padding: 14px; }
@@ -386,6 +422,9 @@ button { cursor: pointer; }
   .form-panel-heading { align-items: flex-start; flex-direction: column; }
   .example-button { align-self: flex-start; }
   .cv-fields { gap: 10px 8px; }
+  .cv-progress { gap: 3px; }
+  .cv-progress-step { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .cv-progress-step > strong { font-size: 7px; }
   .cv-preview-panel { padding: 10px; }
   .cv-paper { min-height: 500px; padding: 27px 25px; }
   .cv-name { font-size: 23px; }

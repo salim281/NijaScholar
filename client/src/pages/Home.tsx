@@ -30,6 +30,7 @@ type CvData = {
   skills: string;
   experience: string;
   education: string;
+  opportunity: string;
 };
 
 type CvTemplateId = "classic" | "modern" | "sidebar" | "academic" | "minimal" | "bold" | "elegant" | "compact" | "creative" | "technical";
@@ -46,6 +47,7 @@ const emptyCv: CvData = {
   skills: "",
   experience: "",
   education: "",
+  opportunity: "",
 };
 
 const exampleCv: CvData = {
@@ -60,6 +62,7 @@ const exampleCv: CvData = {
   skills: "Python, Research, Microsoft Excel, Technical writing, Teamwork",
   experience: "Student Volunteer · Faculty Study Group (sample)\nHelped organise peer study sessions and shared course resources with classmates.\n\nCourse Project Contributor (sample)\nWorked with a small class team on a student study-planner prototype; contributed research and documentation.",
   education: "Relevant coursework: Programming Fundamentals, Data Structures, Database Systems\nClass project: Student study-planner prototype\nAdd your actual awards, results or GPA here if relevant.",
+  opportunity: "",
 };
 
 const cvTemplates: { id: CvTemplateId; name: string; description: string }[] = [
@@ -75,25 +78,53 @@ const cvTemplates: { id: CvTemplateId; name: string; description: string }[] = [
   { id: "technical", name: "Technical", description: "Structured blue accents" },
 ];
 
+function cycleLabel(deadline: string) {
+  const text = deadline.toLowerCase();
+  if (text.includes("open as of") || text.includes("is open as of") || text.includes("applications are open as of")) return "Open";
+  if (text.includes("forthcoming") || text.includes("upcoming")) return "Upcoming";
+  if (text.includes("closed")) return "Closed / see dates";
+  return "Cycle details";
+}
+
+function sourceUrls(value?: string) {
+  return value?.split(/\s+/).filter((url) => url.startsWith("https://")) ?? [];
+}
+
+function OfficialSourceLinks({ value, label, showLabel = true }: { value?: string; label: string; showLabel?: boolean }) {
+  const urls = sourceUrls(value);
+  return <>{urls.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer" aria-label={`${label}${urls.length > 1 ? ` ${index + 1}` : ""}`}>{showLabel ? `${label}${urls.length > 1 ? ` ${index + 1}` : ""} ` : ""}<ArrowUpRight size={12} /></a>)}</>;
+}
+
 function OpportunityCard({ item }: { item: Scholarship }) {
+  const status = cycleLabel(item.deadline);
   return (
     <article className="opportunity-card">
       <div className="card-topline">
         <span className="category-pill">{item.category}</span>
-        <span className="cycle-note"><span className="status-dot" />Check current cycle</span>
+        <div className="card-badges">
+          {item.noApplicationFee && <a className="fee-pill" href={sourceUrls(item.feeSourceUrl)[0]} target="_blank" rel="noreferrer" aria-label={`Official source confirms no application fee for ${item.name}`}>No application fee <Check size={12} /></a>}
+          <span className={`cycle-note cycle-${status === "Open" ? "open" : status === "Upcoming" ? "upcoming" : status === "Closed / see dates" ? "closed" : "unknown"}`}><span className="status-dot" />{status}</span>
+        </div>
       </div>
       <h3>{item.name}</h3>
       <p className="provider-name">{item.provider}</p>
-      <p className="opportunity-summary">{item.summary}</p>
+      <div className="deadline-block"><strong>Deadline / cycle</strong><p>{item.deadline}</p><div className="card-source-links"><OfficialSourceLinks value={item.deadlineUrl} label="Official deadline source" /></div></div>
+      <p className="eligibility-line"><strong>Eligibility:</strong> {item.eligibility} <OfficialSourceLinks value={item.eligibilityUrl} label={`Official eligibility source for ${item.name}`} showLabel={false} /></p>
+      {item.englishTestNote && <p className="eligibility-line"><strong>English test:</strong> {item.englishTestNote} <OfficialSourceLinks value={item.englishTestSourceUrl} label={`Official English test guidance for ${item.name}`} showLabel={false} /></p>}
       <div className="opportunity-meta">
         <span><MapPin size={15} />{item.country}</span>
-        <span><GraduationCap size={16} />{item.levels.join(" · ")}</span>
+        {item.levels.length > 0 && <span><GraduationCap size={16} />{item.levels.join(" · ")}</span>}
       </div>
       <div className="card-bottomline">
         <span className="funding-label">{item.funding}</span>
-        <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.provider} official website`}>
-          Provider site <ArrowUpRight size={15} />
-        </a>
+        <div className="card-actions">
+          <a href={`/?opportunity=${encodeURIComponent(item.id)}#cv`} aria-label={`Build a CV for ${item.name}`}>
+            Build CV <FileText size={14} />
+          </a>
+          <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.provider} official programme page`}>
+            Official page <ArrowUpRight size={15} />
+          </a>
+        </div>
       </div>
     </article>
   );
@@ -123,6 +154,7 @@ function CvPreview({ data, template, isExample }: { data: CvData; template: CvTe
         <h3>PROFILE</h3>
         <p className={data.summary ? "" : "cv-muted cv-placeholder"}>{data.summary || "Add a short, honest summary of your interests, strengths and the opportunity you are pursuing."}</p>
       </section>
+      {data.opportunity && <section className="cv-section cv-application-focus"><h3>APPLICATION FOCUS</h3><p>{data.opportunity}</p></section>}
       <section className={`cv-section ${hasEducation ? "" : "cv-empty-section"}`}>
         <h3>EDUCATION</h3>
         {hasEducation ? (
@@ -230,7 +262,9 @@ function ScholarshipFinder() {
 }
 
 function CvBuilder() {
-  const [data, setData] = useState<CvData>(emptyCv);
+  const initialOpportunity = scholarships.find((item) => item.id === new URLSearchParams(window.location.search).get("opportunity"));
+  const [data, setData] = useState<CvData>(() => ({ ...emptyCv, opportunity: initialOpportunity?.name ?? "" }));
+  const [step, setStep] = useState(1);
   const [template, setTemplate] = useState<CvTemplateId>("classic");
   const [isExample, setIsExample] = useState(false);
   const [confirmExample, setConfirmExample] = useState(false);
@@ -245,7 +279,7 @@ function CvBuilder() {
     setExampleStatus("Sample label removed. Review every detail before sending your CV.");
   };
   const loadExample = () => {
-    setData(exampleCv);
+    setData({ ...exampleCv, opportunity: data.opportunity });
     setIsExample(true);
     setConfirmExample(false);
     setExampleStatus("Illustrative example loaded. Replace sample details with your own true information before applying.");
@@ -259,6 +293,7 @@ function CvBuilder() {
     loadExample();
   };
   const fields: { key: keyof CvData; label: string; placeholder: string; type?: "textarea" }[] = [
+    { key: "opportunity", label: "Target opportunity", placeholder: "Scholarship, fellowship or programme" },
     { key: "name", label: "Full name", placeholder: "e.g. Amina Yusuf" },
     { key: "email", label: "Email address", placeholder: "amina@email.com" },
     { key: "phone", label: "Phone number", placeholder: "+234 800 000 0000" },
@@ -271,11 +306,17 @@ function CvBuilder() {
     { key: "experience", label: "Experience & leadership", placeholder: "SIWES, volunteering, campus roles or projects. Include what you did and any results.", type: "textarea" },
     { key: "skills", label: "Skills", placeholder: "Excel, Python, research, public speaking", type: "textarea" },
   ];
+  const stepFields = [
+    fields.filter((field) => ["opportunity", "name", "email", "phone", "location"].includes(field.key)),
+    fields.filter((field) => ["course", "institution", "level", "summary", "education", "experience", "skills"].includes(field.key)),
+  ];
+  const steps = ["About you", "Education & experience", "Review & export"];
 
   const copyCv = async () => {
     const lines = [
       ...(isExample ? ["ILLUSTRATIVE SAMPLE — replace with your true information before applying"] : []),
       data.name.toUpperCase(),
+      data.opportunity ? `Application focus: ${data.opportunity}` : "",
       [data.course, data.level].filter(Boolean).join(" | "),
       [data.location, data.email, data.phone].filter(Boolean).join(" | "),
       "", "PROFILE", data.summary, "", "EDUCATION",
@@ -305,11 +346,14 @@ function CvBuilder() {
       <div className="cv-workspace">
         <div className="cv-form-panel">
           <div className="form-panel-title"><div className="form-icon"><FileText size={19} /></div><div className="form-panel-heading"><div><h3>Your details</h3><p>Fill in what you have; you can come back to the rest.</p></div><button className="button button-secondary example-button" onClick={requestExample}><Sparkles size={15} />Load CV Example</button></div></div>
+          <div className="cv-progress" role="progressbar" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step} aria-label={`Step ${step} of 3: ${steps[step - 1]}`}>
+            {steps.map((label, index) => <div key={label} className={`cv-progress-step ${step === index + 1 ? "is-current" : ""} ${step > index + 1 ? "is-complete" : ""}`}><span>{step > index + 1 ? <Check size={13} /> : index + 1}</span><strong>{label}</strong></div>)}
+          </div>
           {confirmExample && <div className="example-confirm" role="alert"><p>This will replace the details currently in your form. Your current CV stays untouched unless you choose to continue.</p><div><button className="button button-primary" onClick={loadExample}>Replace with example</button><button className="button button-secondary" onClick={() => setConfirmExample(false)}>Keep my details</button></div></div>}
           {exampleStatus && <p className="example-feedback" role="status">{exampleStatus}</p>}
           {isExample && <div className="example-disclaimer"><p>Sample details are illustrative only. Replace them with accurate information about yourself before using this CV.</p><button type="button" onClick={markExampleAsPersonal}>I’ve replaced the sample details</button></div>}
-          <div className="cv-fields">
-            {fields.map((field) => (
+          {step < 3 ? <div className="cv-fields">
+            {stepFields[step - 1].map((field) => (
               <label className={`cv-field ${field.type === "textarea" ? "cv-field-wide" : ""}`} key={field.key}>
                 <span>{field.label}</span>
                 {field.type === "textarea" ? (
@@ -319,10 +363,10 @@ function CvBuilder() {
                 )}
               </label>
             ))}
-          </div>
-          <div className="form-actions">
-            <button className="button button-primary" onClick={copyCv}>{copyStatus === "copied" ? <Check size={17} /> : <Clipboard size={17} />}{copyStatus === "copied" ? "Copied to clipboard" : "Copy CV text"}</button>
-            <button className="button button-secondary" onClick={() => window.print()}><Printer size={17} />Print / save PDF</button>
+          </div> : <div className="cv-review-summary"><h4>Review your details</h4><p>Your live CV preview is beside this panel. Check names, contact details, study history and claims before exporting.</p><dl>{[["Applicant", data.name], ["Application focus", data.opportunity], ["Course / level", [data.course, data.level].filter(Boolean).join(" · ")], ["Institution", data.institution], ["Profile", data.summary], ["Education", data.education], ["Experience", data.experience], ["Skills", data.skills]].filter(([, value]) => value.trim()).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div>}
+          <div className="form-actions cv-step-actions">
+            {step > 1 && <button className="button button-secondary" onClick={() => setStep((current) => current - 1)}><ArrowDown className="cv-back-icon" size={16} />Back</button>}
+            {step < 3 ? <button className="button button-primary" onClick={() => setStep((current) => current + 1)}>Continue <ArrowRight size={16} /></button> : <><button className="button button-primary" onClick={copyCv}>{copyStatus === "copied" ? <Check size={17} /> : <Clipboard size={17} />}{copyStatus === "copied" ? "Copied to clipboard" : "Copy CV text"}</button><button className="button button-secondary" onClick={() => window.print()}><Printer size={17} />Print / save PDF</button></>}
           </div>
           {copyStatus === "unavailable" && <p className="copy-feedback" role="status">Clipboard access is unavailable. Select the preview text and copy it manually.</p>}
           <p className="privacy-note"><ShieldCheck size={15} />Your information is not uploaded or saved by this tool.</p>
