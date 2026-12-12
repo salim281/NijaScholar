@@ -1,11 +1,14 @@
 import { Analytics } from "@vercel/analytics/react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { lazy, Suspense } from "react";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+
+const Admin = lazy(() => import("./pages/Admin"));
 
 // NOTE: About pages
 // - When the app has many pages, lazy-load them instead of importing each one above:
@@ -18,6 +21,11 @@ function Router() {
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/admin"}>
+        <Suspense fallback={<div role="status" className="min-h-screen bg-[#f7f7f2] p-6 text-sm text-emerald-950">Loading private administrator dashboard…</div>}>
+          <Admin />
+        </Suspense>
+      </Route>
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

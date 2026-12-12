@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -16,7 +16,11 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { countries, fundingTypes, scholarships, studyLevels, type Scholarship } from "@/data/scholarships";
+import { fundingTypes, scholarships, studyLevels } from "@/data/scholarships";
+import { cycleStatusLabel, mapLegacyScholarship, type PublicOpportunity } from "@/lib/opportunities";
+import { fetchPublicOpportunities } from "@/lib/opportunityApi";
+import { supabaseConfigured } from "@/lib/supabase";
+import "./opportunity-directory.css";
 
 type CvData = {
   name: string;
@@ -78,14 +82,6 @@ const cvTemplates: { id: CvTemplateId; name: string; description: string }[] = [
   { id: "technical", name: "Technical", description: "Structured blue accents" },
 ];
 
-function cycleLabel(deadline: string) {
-  const text = deadline.toLowerCase();
-  if (text.includes("open as of") || text.includes("is open as of") || text.includes("applications are open as of")) return "Open";
-  if (text.includes("forthcoming") || text.includes("upcoming")) return "Upcoming";
-  if (text.includes("closed")) return "Closed / see dates";
-  return "Cycle details";
-}
-
 function sourceUrls(value?: string) {
   return value?.split(/\s+/).filter((url) => url.startsWith("https://")) ?? [];
 }
@@ -95,15 +91,16 @@ function OfficialSourceLinks({ value, label, showLabel = true }: { value?: strin
   return <>{urls.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer" aria-label={`${label}${urls.length > 1 ? ` ${index + 1}` : ""}`}>{showLabel ? `${label}${urls.length > 1 ? ` ${index + 1}` : ""} ` : ""}<ArrowUpRight size={12} /></a>)}</>;
 }
 
-function OpportunityCard({ item }: { item: Scholarship }) {
-  const status = cycleLabel(item.deadline);
+function OpportunityCard({ item }: { item: PublicOpportunity }) {
+  const status = cycleStatusLabel(item.cycleStatus);
   return (
     <article className="opportunity-card">
       <div className="card-topline">
-        <span className="category-pill">{item.category}</span>
-        <div className="card-badges">
+          <span className="category-pill">{item.category}</span>
+          <div className="card-badges">
+          {item.imageUrl && <img className="opportunity-logo" src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
           {item.noApplicationFee && <a className="fee-pill" href={sourceUrls(item.feeSourceUrl)[0]} target="_blank" rel="noreferrer" aria-label={`Official source confirms no application fee for ${item.name}`}>No application fee <Check size={12} /></a>}
-          <span className={`cycle-note cycle-${status === "Open" ? "open" : status === "Upcoming" ? "upcoming" : status === "Closed / see dates" ? "closed" : "unknown"}`}><span className="status-dot" />{status}</span>
+          <span className={`cycle-note cycle-${status === "Open" ? "open" : status === "Upcoming" ? "upcoming" : status === "Closed / see dates" || status === "Withdrawn" ? "closed" : "unknown"}`}><span className="status-dot" />{status}</span>
         </div>
       </div>
       <h3>{item.name}</h3>
@@ -118,7 +115,7 @@ function OpportunityCard({ item }: { item: Scholarship }) {
       <div className="card-bottomline">
         <span className="funding-label">{item.funding}</span>
         <div className="card-actions">
-          <a href={`/?opportunity=${encodeURIComponent(item.id)}#cv`} aria-label={`Build a CV for ${item.name}`}>
+          <a href={`/?opportunity=${encodeURIComponent(item.id)}&opportunityName=${encodeURIComponent(item.name)}#cv`} aria-label={`Build a CV for ${item.name}`}>
             Build CV <FileText size={14} />
           </a>
           <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.provider} official programme page`}>
@@ -178,22 +175,25 @@ function CvPreview({ data, template, isExample }: { data: CvData; template: CvTe
   );
 }
 
-function ScholarshipFinder() {
+function ScholarshipFinder({ opportunities, usingFallback }: { opportunities: PublicOpportunity[]; usingFallback: boolean }) {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("Any study level");
   const [country, setCountry] = useState("Any destination");
   const [funding, setFunding] = useState("Any funding type");
+  const availableLevels = useMemo(() => Array.from(new Set([...studyLevels, ...opportunities.flatMap((item) => item.levels)])).sort(), [opportunities]);
+  const availableCountries = useMemo(() => Array.from(new Set(opportunities.map((item) => item.country))).sort(), [opportunities]);
+  const availableFundingTypes = useMemo(() => Array.from(new Set([...fundingTypes, ...opportunities.map((item) => item.funding)])).sort(), [opportunities]);
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
-    return scholarships.filter((item) => {
+    return opportunities.filter((item) => {
       const matchesSearch = !search || [item.name, item.provider, item.country, item.summary, item.category].join(" ").toLowerCase().includes(search);
       const matchesLevel = level === "Any study level" || item.levels.includes(level as (typeof studyLevels)[number]);
       const matchesCountry = country === "Any destination" || item.country === country;
       const matchesFunding = funding === "Any funding type" || item.funding === funding;
       return matchesSearch && matchesLevel && matchesCountry && matchesFunding;
     });
-  }, [query, level, country, funding]);
+  }, [opportunities, query, level, country, funding]);
 
   const resetFilters = () => {
     setQuery("");
@@ -223,21 +223,21 @@ function ScholarshipFinder() {
             <span className="sr-only">Study level</span>
             <select value={level} onChange={(event) => setLevel(event.target.value)}>
               <option>Any study level</option>
-              {studyLevels.map((item) => <option key={item}>{item}</option>)}
+              {availableLevels.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label className="select-wrap">
             <span className="sr-only">Destination</span>
             <select value={country} onChange={(event) => setCountry(event.target.value)}>
               <option>Any destination</option>
-              {countries.map((item) => <option key={item}>{item}</option>)}
+              {availableCountries.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label className="select-wrap">
             <span className="sr-only">Funding type</span>
             <select value={funding} onChange={(event) => setFunding(event.target.value)}>
               <option>Any funding type</option>
-              {fundingTypes.map((item) => <option key={item}>{item}</option>)}
+              {availableFundingTypes.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
         </div>
@@ -246,6 +246,8 @@ function ScholarshipFinder() {
           {(query || level !== "Any study level" || country !== "Any destination" || funding !== "Any funding type") && <button className="text-button" onClick={resetFilters}>Clear filters</button>}
         </div>
       </div>
+
+      {usingFallback && <p className="directory-fallback-note" role="status">Live opportunity records are unavailable. Showing the curated directory fallback; confirm current details with each provider.</p>}
 
       {filtered.length > 0 ? (
         <div className="opportunity-grid">{filtered.map((item) => <OpportunityCard key={item.id} item={item} />)}</div>
@@ -261,9 +263,11 @@ function ScholarshipFinder() {
   );
 }
 
-function CvBuilder() {
-  const initialOpportunity = scholarships.find((item) => item.id === new URLSearchParams(window.location.search).get("opportunity"));
-  const [data, setData] = useState<CvData>(() => ({ ...emptyCv, opportunity: initialOpportunity?.name ?? "" }));
+function CvBuilder({ opportunities }: { opportunities: PublicOpportunity[] }) {
+  const searchParams = new URLSearchParams(window.location.search);
+  const initialOpportunity = opportunities.find((item) => item.id === searchParams.get("opportunity"));
+  const initialOpportunityName = initialOpportunity?.name ?? searchParams.get("opportunityName") ?? "";
+  const [data, setData] = useState<CvData>(() => ({ ...emptyCv, opportunity: initialOpportunityName }));
   const [step, setStep] = useState(1);
   const [template, setTemplate] = useState<CvTemplateId>("classic");
   const [isExample, setIsExample] = useState(false);
@@ -380,6 +384,23 @@ function CvBuilder() {
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [opportunities, setOpportunities] = useState<PublicOpportunity[]>(() => scholarships.map(mapLegacyScholarship));
+  const [usingFallback, setUsingFallback] = useState(!supabaseConfigured);
+
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    let active = true;
+    fetchPublicOpportunities().then((records) => {
+      if (active) {
+        setOpportunities(records);
+        setUsingFallback(false);
+      }
+    }).catch(() => {
+      if (active) setUsingFallback(true);
+    });
+    return () => { active = false; };
+  }, []);
+
   return (
     <main className="site-shell">
       <header className="site-header">
@@ -412,8 +433,8 @@ export default function Home() {
 
       <div className="trust-strip"><span className="trust-strip-label">THE PROMISE</span><span><ShieldCheck size={16} /> No made-up deadlines</span><span><BookOpen size={16} /> Provider links at the source</span><span><FileText size={16} /> Your CV, your words</span></div>
 
-      <ScholarshipFinder />
-      <CvBuilder />
+      <ScholarshipFinder opportunities={opportunities} usingFallback={usingFallback} />
+      <CvBuilder opportunities={opportunities} />
 
       <section className="closing-banner">
         <div className="closing-mark"><GraduationCap size={25} /></div>
