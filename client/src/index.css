@@ -140,6 +140,13 @@ button { cursor: pointer; }
 .eyebrow-line { display: inline-block; width: 21px; height: 1px; background: #86a875; }
 .section-heading h2 { font-family: var(--serif); font-size: clamp(35px, 4vw, 51px); line-height: 1.05; letter-spacing: -1.6px; font-weight: 500; color: var(--forest); margin: 0; }
 .section-intro { margin: 0 0 4px; max-width: 350px; font-size: 13px; line-height: 1.8; color: #667469; }
+.whatsapp-invite { display: flex; align-items: center; gap: 12px; margin: -10px 0 17px; padding: 13px 15px; border: 1px solid #d8e7d8; border-radius: 9px; background: #eff6ed; }
+.whatsapp-invite-icon { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #248653; }
+.whatsapp-invite-copy { min-width: 0; flex: 1; }
+.whatsapp-invite-copy strong { display: block; margin-bottom: 3px; color: #264a37; font-size: 11px; }
+.whatsapp-invite-copy p { margin: 0; color: #627364; font-size: 10px; line-height: 1.5; }
+.whatsapp-join { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; padding: 10px 12px; border-radius: 6px; color: #fff; background: #20794a; font-size: 10px; font-weight: 800; }
+.whatsapp-join:hover { background: #185f39; }
 .finder-panel { padding: 17px; border: 1px solid var(--line); background: #fffefa; border-radius: 10px; box-shadow: 0 5px 18px rgba(35,51,40,.035); }
 .finder-controls { display: grid; grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(135px, 1fr)); gap: 10px; }
 .search-wrap, .select-wrap { min-width: 0; height: 45px; display: flex; align-items: center; gap: 9px; border: 1px solid #e5e8dd; background: #fff; padding: 0 12px; border-radius: 6px; color: #768477; }
@@ -162,11 +169,11 @@ button { cursor: pointer; }
 .cycle-note { color: #68756a; font-size: 8px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
 .cycle-open { color: #246846; }
 .cycle-upcoming { color: #946118; }
-.cycle-closed { color: #80544a; }
+.cycle-closed, .cycle-withdrawn { color: #80544a; }
 .status-dot { width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: #9ca99c; }
 .cycle-open .status-dot { background: #4d9a69; }
 .cycle-upcoming .status-dot { background: #d7a845; }
-.cycle-closed .status-dot { background: #b56b5e; }
+.cycle-closed .status-dot, .cycle-withdrawn .status-dot { background: #b56b5e; }
 .fee-pill { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; border: 1px solid #d9e9da; border-radius: 99px; color: #236444; background: #edf7ed; font-size: 7px; line-height: 1; font-weight: 800; white-space: nowrap; }
 .deadline-block { margin-top: 11px; padding: 9px 10px; border-left: 2px solid #c4d78d; background: #f6f7ef; }
 .deadline-block > strong { display: block; margin-bottom: 4px; color: #48604e; font-size: 8px; text-transform: uppercase; letter-spacing: .55px; }
@@ -401,6 +408,9 @@ button { cursor: pointer; }
   .section-heading { display: block; margin-bottom: 25px; }
   .section-heading h2 { font-size: 41px; }
   .section-intro { max-width: 440px; margin-top: 14px; font-size: 12px; }
+  .whatsapp-invite { align-items: flex-start; flex-wrap: wrap; gap: 10px; margin: -7px 0 14px; padding: 12px; }
+  .whatsapp-invite-copy { flex-basis: calc(100% - 46px); }
+  .whatsapp-join { flex-basis: 100%; margin-left: 44px; }
   .finder-panel { padding: 11px; }
   .finder-controls { grid-template-columns: 1fr 1fr; gap: 8px; }
   .search-wrap { grid-column: 1 / -1; }

@@ -1,44 +1,36 @@
-# Supabase setup for NijaScholar
+# Supabase setup and security — NijaScholar
 
-The app is a static Vite site; Supabase provides Postgres and Auth. The frontend uses only the project URL and publishable client key with Postgres RLS. **Never add a Supabase service-role/secret key to Vite, Vercel browser variables, this repository, or chat.** The optional opportunity image field accepts HTTPS image URLs; file uploads and Storage are not enabled.
+NijaScholar is a static Vite/React app backed by Supabase Postgres and Auth. Browser code uses only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; never put a Supabase service-role or secret key in frontend code, Vercel browser variables, Git, or chat. Database RLS is the authorization boundary. The optional opportunity image field accepts HTTPS URLs; Storage uploads are not enabled.
 
-## 1. Apply the database migration
+## Migration and live verification
 
-In the Supabase Dashboard for the project, open **SQL Editor**, paste the complete contents of `migrations/20261212000100_opportunities_admin.sql`, and run it once. The migration creates the shared opportunity table, manual administrator allowlist, access-check function, RLS policies and indexes, then copies all 37 existing records. It retains stable IDs, source URLs, fee/eligibility notes and deadline text verbatim. Existing rows have no inferred `opening_date` or `deadline_date`; those fields stay blank until checked against an official source. The seed uses `ON CONFLICT (id) DO NOTHING` so reruns do not overwrite later editorial changes.
+Migration `migrations/20261212000100_opportunities_admin.sql` has been applied to the NijaScholar Supabase project. The existing 37 opportunity records and their IDs/source links were preserved. Verification confirmed `public.opportunities` and `public.admin_users` exist with RLS enabled, the database contains 37 opportunity rows and one active admin allowlist row, and the authorization function/policies are present. Rollback-only authorization tests passed for the allowlisted administrator; anonymous writes were denied; authenticated non-admin authorization returned false and write operations were denied/affected zero rows. Test rows were not persisted. Existing RLS policies were preserved; do not disable or loosen RLS to satisfy UI tests.
 
-This repository includes the migration but this development session has not applied it to your live database. The browser URL/key do not grant schema-migration privileges. Do not run tests that write fixtures against the production project.
+The seed’s cycle labels are editorial assessments (4 open, 5 upcoming, 21 closed, 7 unconfirmed), distinct from publication status. Closed and historical opportunities remain visible when the existing public RLS predicate permits them. Recheck provider sources before treating any cycle as current. Seed conflict handling preserves later edits on rerun.
 
-## 2. Disable public sign-ups and add the first administrator
+## Administrator setup and sign-up setting
 
-In Supabase Dashboard → **Authentication** settings, disable **Allow new users to sign up**. Then use the Dashboard's Auth Users screen to invite/create your administrator account; do not expose a sign-up form on the website. After the user exists, copy that Auth user's UUID and run this owner-only SQL in the SQL Editor:
+The administrator account has been created in Supabase Auth and its UUID is present in `public.admin_users` with `is_active = true`. Only this allowlisted account should pass `is_nijascholar_admin()` and perform administrative operations. Revoke access by setting `is_active = false` or removing the allowlist row. The website does not expose public sign-up.
 
-```sql
-insert into public.admin_users (user_id, is_active)
-values ('PASTE_AUTH_USER_UUID_HERE'::uuid, true)
-on conflict (user_id) do update set is_active = true;
-```
+**Owner verification still required:** Supabase Auth’s project-level public-registration setting was not accessible through the available checks. In Supabase Dashboard, open **Authentication → Settings** and verify **Allow new users to sign up** is disabled. Do not enable public registration.
 
-Only that allowlisted UUID can pass the `is_nijascholar_admin()` check. To revoke access, set its `is_active` value to `false` or remove the allowlist row. The app itself cannot grant admin access.
+## Public feed behavior
 
-## 3. Configure the external Vercel build
+When Supabase is configured, the public feed starts in a loading state and renders only rows returned by the RLS-protected query. If the request fails it clears records, shows an error and retry action, and does not fall back to static records. If Supabase is unconfigured, a sample fallback is allowed only in local development; production without configuration fails closed with an error state.
 
-The secure values added to the Manus/Webdev project configure its preview/build environment; Vercel has a separate environment-variable store. Add these two variables under the Vercel project settings for the environments you use, then redeploy:
+## Vercel Production configuration
+
+Vercel project `nijascholar` was inspected without decrypting environment values. The Production environment-variable listing was empty (`envs: []`, `hiddenProductionEnvCount: 0`), so the required variables are not verified as configured and currently appear absent. **Before deployment**, add the following under Vercel Project Settings → Environment Variables, scoped to **Production**:
 
 | Variable | Value |
 | --- | --- |
-| `VITE_SUPABASE_URL` | Your Supabase Project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Your Supabase publishable (anon/public) key |
+| `VITE_SUPABASE_URL` | Supabase Project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon/public) key |
 
-Both are public browser configuration values; security depends on the policies in the migration. Keep the existing `VITE_GA4_MEASUREMENT_ID` unchanged. A Vercel build without the Supabase values continues to display the legacy static directory and keeps `/admin` closed.
+Use only the publishable key in browser-facing configuration, retain the existing `VITE_GA4_MEASUREMENT_ID`, then verify the Production settings before a future deployment. No deployment occurred during this work.
 
-The repository's `vercel.json` and `netlify.toml` include a rewrite for `/admin` to the SPA entry point, so direct navigation and refresh work on those hosts. Other static hosts need an equivalent rewrite from `/admin` to `/`.
+## Local checks and limitations
 
-## 4. Verify RLS before relying on production data
+The page-level UI tests mock Supabase/auth and exercise visible React flows without writing to production. They cover admin login/access, non-admin denial, create/edit, publish/unpublish, archive/restore, confirmed deletion, sign-out, loading/error, and unauthorized/session-expiry handling. These tests do not substitute for the separate rollback-only live authorization checks above. TypeScript, complete Vitest suite, and production static build are the regression checks for this project.
 
-Use a signed-out/incognito browser to confirm that public browsing works, published rows with a verification date and source are visible, and draft, pending-verification and archived rows are not returned. Confirm anonymous insert/update/delete attempts fail. Then sign in using the allowlisted Auth user and verify that the dashboard can read all editorial states and perform the authorized CRUD/status actions. Try a separate authenticated but unallowlisted account, if one exists, and confirm it is denied. Do not use the service-role key for these checks.
-
-The repository's `pnpm test` suite checks date transitions, legacy mapping and migration/RLS policy contracts. It does not replace a live authenticated/anonymous RLS check; the latter must be completed after you apply the migration and bootstrap the administrator.
-
-## Cost notes
-
-The pricing pages reviewed on 2026-12-12 listed Supabase Free at $0, with projects pausing after a week of inactivity, and Pro starting at $25/month. Vercel Hobby was listed at $0/month. Confirm current limits and prices before choosing a production plan. References: [Supabase pricing](https://supabase.com/pricing), [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration), [Vercel pricing](https://vercel.com/pricing).
+The CV builder currently keeps fields in React/session state and does not persist CV data to `localStorage`; its privacy notice says the details are not saved. This task did not change that behavior. See `TODO.md` for current acceptance and owner actions.

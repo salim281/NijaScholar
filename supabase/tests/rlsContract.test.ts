@@ -39,6 +39,23 @@ describe("Supabase migration and RLS contract", () => {
     expect(migration).toContain("NULL::date, NULL::date");
   });
 
+  it("seeds cycle status separately from public publication status", () => {
+    const byId = new Map(legacySeed.map((record) => [record.id, record]));
+    expect(migration).toContain("legacy.cycle_status_override");
+    expect(migration).toContain("'unknown'");
+    expect(migration).toContain("'published'");
+    expect(byId.get("nnpc-totalenergies")?.cycle_status_override).toBe("closed");
+    expect(byId.get("stipendium-hungaricum")?.cycle_status_override).toBe("upcoming");
+    expect(byId.get("kano-scholarship")?.cycle_status_override).toBe("unknown");
+    expect(byId.get("gates-cambridge")?.cycle_status_override).toBe("unknown");
+    const counts = legacySeed.reduce<Record<string, number>>((total, record) => {
+      const status = String(record.cycle_status_override);
+      total[status] = (total[status] ?? 0) + 1;
+      return total;
+    }, {});
+    expect(counts).toEqual({ open: 4, closed: 21, unknown: 7, upcoming: 5 });
+  });
+
   it("enables RLS and gives anonymous visitors only the verified, published read policy", () => {
     expect(migration).toMatch(/ALTER TABLE public\.opportunities ENABLE ROW LEVEL SECURITY/i);
     expect(migration).toMatch(/CREATE POLICY "Public read verified published opportunities"[\s\S]*?FOR SELECT TO anon, authenticated[\s\S]*?publication_status = 'published'[\s\S]*?last_verified_on IS NOT NULL[\s\S]*?verification_source_url ~[\s\S]*?application_url ~/i);

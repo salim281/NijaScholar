@@ -13,7 +13,7 @@ export const opportunityKinds = [
 export type OpportunityKind = (typeof opportunityKinds)[number]["value"];
 export type PublicationStatus = "draft" | "pending_verification" | "published" | "archived";
 export type CycleStatus = "upcoming" | "open" | "closed" | "withdrawn" | "unknown";
-export type CycleOverride = Exclude<CycleStatus, "unknown"> | null;
+export type CycleOverride = CycleStatus | null;
 
 export type OpportunityRecord = {
   id: string;
@@ -57,9 +57,15 @@ export type PublicOpportunity = Scholarship & {
 
 export function legacyCycleStatus(deadlineNotes: string): CycleStatus {
   const text = deadlineNotes.toLowerCase();
-  if (text.includes("open as of") || text.includes("is open as of") || text.includes("applications are open as of")) return "open";
-  if (text.includes("forthcoming") || text.includes("upcoming")) return "upcoming";
-  if (text.includes("closed")) return "closed";
+  const ambiguousStatus = /\b(unconfirmed|not confirmed|status is mixed|mixed status)\b/.test(text)
+    || /no (?:single|common|programme-wide|program-wide).{0,100}\bstatus\b/.test(text)
+    || /cannot be verified as (?:open|closed)|check each (?:chosen )?(?:master|course)|confirm on the course page/.test(text)
+    || (/course-specific deadlines?/.test(text) && /confirm|usually|or\s+\d/.test(text))
+    || (/no exact closing date/.test(text) && /\bopen\b/.test(text));
+  if (ambiguousStatus) return "unknown";
+  if (/\bopen as of\b|\bcycle is open\b|\bapplications? (?:are )?open\b/.test(text)) return "open";
+  if (/\bforthcoming\b|\bupcoming\b|\breopen(?:s|ing)? in 20\d{2}\b/.test(text)) return "upcoming";
+  if (/\bclosed\b|\bcycle has ended\b|\bsubmission is closed\b/.test(text)) return "closed";
   return "unknown";
 }
 
@@ -89,9 +95,9 @@ export function cycleStatusLabel(status: CycleStatus): string {
   switch (status) {
     case "open": return "Open";
     case "upcoming": return "Upcoming";
-    case "closed": return "Closed / see dates";
+    case "closed": return "Closed";
     case "withdrawn": return "Withdrawn";
-    default: return "Cycle details";
+    default: return "Status unconfirmed";
   }
 }
 

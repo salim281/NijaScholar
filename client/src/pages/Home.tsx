@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Mail,
   MapPin,
+  MessageCircle,
   Printer,
   Search,
   ShieldCheck,
@@ -100,7 +101,7 @@ function OpportunityCard({ item }: { item: PublicOpportunity }) {
           <div className="card-badges">
           {item.imageUrl && <img className="opportunity-logo" src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
           {item.noApplicationFee && <a className="fee-pill" href={sourceUrls(item.feeSourceUrl)[0]} target="_blank" rel="noreferrer" aria-label={`Official source confirms no application fee for ${item.name}`}>No application fee <Check size={12} /></a>}
-          <span className={`cycle-note cycle-${status === "Open" ? "open" : status === "Upcoming" ? "upcoming" : status === "Closed / see dates" || status === "Withdrawn" ? "closed" : "unknown"}`}><span className="status-dot" />{status}</span>
+          <span className={`cycle-note cycle-${item.cycleStatus}`}><span className="status-dot" />{status}</span>
         </div>
       </div>
       <h3>{item.name}</h3>
@@ -175,11 +176,19 @@ function CvPreview({ data, template, isExample }: { data: CvData; template: CvTe
   );
 }
 
-function ScholarshipFinder({ opportunities, usingFallback }: { opportunities: PublicOpportunity[]; usingFallback: boolean }) {
+type DirectoryFeedState = "loading" | "ready" | "error" | "development-fallback";
+
+function ScholarshipFinder({ opportunities, feedState, feedError, onRetry }: {
+  opportunities: PublicOpportunity[];
+  feedState: DirectoryFeedState;
+  feedError: string;
+  onRetry: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("Any study level");
   const [country, setCountry] = useState("Any destination");
   const [funding, setFunding] = useState("Any funding type");
+  const directoryAvailable = feedState === "ready" || feedState === "development-fallback";
   const availableLevels = useMemo(() => Array.from(new Set([...studyLevels, ...opportunities.flatMap((item) => item.levels)])).sort(), [opportunities]);
   const availableCountries = useMemo(() => Array.from(new Set(opportunities.map((item) => item.country))).sort(), [opportunities]);
   const availableFundingTypes = useMemo(() => Array.from(new Set([...fundingTypes, ...opportunities.map((item) => item.funding)])).sort(), [opportunities]);
@@ -212,6 +221,12 @@ function ScholarshipFinder({ opportunities, usingFallback }: { opportunities: Pu
         <p className="section-intro">A considered starting list of programmes and providers. Every link takes you to the source for the latest requirements.</p>
       </div>
 
+      <aside className="whatsapp-invite" aria-label="Join the NijaScholar WhatsApp group">
+        <span className="whatsapp-invite-icon"><MessageCircle size={19} /></span>
+        <div className="whatsapp-invite-copy"><strong>Get verified updates faster</strong><p>Join the NijaScholar WhatsApp group for timely scholarship and opportunity updates.</p></div>
+        <a className="whatsapp-join" href="https://chat.whatsapp.com/CLVQecmncs9Gykcxxh05mR?s=cl&p=a&iam=2" target="_blank" rel="noopener noreferrer">Join WhatsApp group <ArrowUpRight size={15} /></a>
+      </aside>
+
       <div className="finder-panel">
         <div className="finder-controls">
           <label className="search-wrap">
@@ -242,18 +257,20 @@ function ScholarshipFinder({ opportunities, usingFallback }: { opportunities: Pu
           </label>
         </div>
         <div className="results-row">
-          <p><strong>{filtered.length}</strong> {filtered.length === 1 ? "starting point" : "starting points"} <span>· Not a live vacancy feed</span></p>
+          <p><strong>{feedState === "loading" ? "…" : filtered.length}</strong> {feedState === "loading" ? "Loading opportunities" : filtered.length === 1 ? "starting point" : "starting points"} <span>· Not a live vacancy feed</span></p>
           {(query || level !== "Any study level" || country !== "Any destination" || funding !== "Any funding type") && <button className="text-button" onClick={resetFilters}>Clear filters</button>}
         </div>
       </div>
 
-      {usingFallback && <p className="directory-fallback-note" role="status">Live opportunity records are unavailable. Showing the curated directory fallback; confirm current details with each provider.</p>}
+      {feedState === "loading" && <div className="directory-feed-status" role="status" aria-live="polite"><span className="directory-feed-spinner" aria-hidden="true" /><div><strong>Loading opportunities from NijaScholar’s verified directory…</strong><p>Only records returned by the database will appear here.</p></div></div>}
+      {feedState === "error" && <div className="directory-feed-status directory-feed-error" role="alert"><div><strong>We couldn’t load the opportunity directory.</strong><p>{feedError}</p></div><button className="button button-secondary" type="button" onClick={onRetry}>Retry</button></div>}
+      {feedState === "development-fallback" && <p className="directory-fallback-note" role="status">Local development preview: showing curated sample records because Supabase is not configured. This fallback is disabled in production.</p>}
 
-      {filtered.length > 0 ? (
+      {directoryAvailable && (filtered.length > 0 ? (
         <div className="opportunity-grid">{filtered.map((item) => <OpportunityCard key={item.id} item={item} />)}</div>
       ) : (
         <div className="empty-results"><Search size={21} /><h3>No matches yet</h3><p>Try a broader search or clear one of the filters.</p><button className="button button-secondary" onClick={resetFilters}>Reset search</button></div>
-      )}
+      ))}
 
       <aside className="verification-note">
         <span className="verification-icon"><ShieldCheck size={20} /></span>
@@ -384,22 +401,30 @@ function CvBuilder({ opportunities }: { opportunities: PublicOpportunity[] }) {
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [opportunities, setOpportunities] = useState<PublicOpportunity[]>(() => scholarships.map(mapLegacyScholarship));
-  const [usingFallback, setUsingFallback] = useState(!supabaseConfigured);
+  const localDevelopmentFallback = !supabaseConfigured && import.meta.env.DEV;
+  const [opportunities, setOpportunities] = useState<PublicOpportunity[]>(() => localDevelopmentFallback ? scholarships.map(mapLegacyScholarship) : []);
+  const [feedState, setFeedState] = useState<DirectoryFeedState>(() => supabaseConfigured ? "loading" : localDevelopmentFallback ? "development-fallback" : "error");
+  const [feedError, setFeedError] = useState(() => !supabaseConfigured && !import.meta.env.DEV ? "Supabase is not configured for this production build. No static scholarship listings are shown; configure the public Supabase URL and publishable key, then rebuild." : "");
+  const [feedRequest, setFeedRequest] = useState(0);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
     let active = true;
+    setFeedState("loading");
+    setFeedError("");
+    setOpportunities([]);
     fetchPublicOpportunities().then((records) => {
-      if (active) {
-        setOpportunities(records);
-        setUsingFallback(false);
-      }
+      if (!active) return;
+      setOpportunities(records);
+      setFeedState("ready");
     }).catch(() => {
-      if (active) setUsingFallback(true);
+      if (!active) return;
+      setOpportunities([]);
+      setFeedError("Check your connection and try again. Existing records are not displayed unless the database returns them.");
+      setFeedState("error");
     });
     return () => { active = false; };
-  }, []);
+  }, [feedRequest]);
 
   return (
     <main className="site-shell">
@@ -433,7 +458,7 @@ export default function Home() {
 
       <div className="trust-strip"><span className="trust-strip-label">THE PROMISE</span><span><ShieldCheck size={16} /> No made-up deadlines</span><span><BookOpen size={16} /> Provider links at the source</span><span><FileText size={16} /> Your CV, your words</span></div>
 
-      <ScholarshipFinder opportunities={opportunities} usingFallback={usingFallback} />
+      <ScholarshipFinder opportunities={opportunities} feedState={feedState} feedError={feedError} onRetry={() => setFeedRequest((current) => current + 1)} />
       <CvBuilder opportunities={opportunities} />
 
       <section className="closing-banner">

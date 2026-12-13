@@ -140,6 +140,8 @@
 .admin-banner-error { color: #8f3930; background: #fff0ed; }
 .admin-banner-success { color: #276246; background: #eaf4e8; }
 .admin-banner-error button, .admin-banner-success button { display: grid; place-items: center; margin-left: auto; border: 0; color: inherit; background: transparent; }
+.admin-banner-error .admin-banner-retry { display: inline-flex; place-items: initial; padding: 5px 9px; margin-left: auto; border: 1px solid #e8bbb3; border-radius: 5px; font-weight: 750; }
+.admin-banner-error .admin-banner-retry + button { margin-left: 0; }
 .admin-loading { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 140px; color: #718075; font-size: 11px; }
 .admin-spin { animation: admin-spin 1s linear infinite; }
 @keyframes admin-spin { to { transform: rotate(360deg); } }
@@ -155,6 +157,7 @@
 .admin-auth-foot { display: flex; align-items: center; gap: 6px; margin: 18px 0 0; color: #849087; font-size: 8px; }
 .admin-auth-foot svg { color: var(--green); }
 .admin-inline-error { display: flex; align-items: center; gap: 6px; margin: 0; color: #9a4035; font-size: 9px; }
+.admin-inline-notice { padding: 9px 10px; margin: 0; border-radius: 6px; color: #714d1d; background: #faf2df; font-size: 9px; line-height: 1.55; }
 .admin-config-card, .admin-denied-card { max-width: 460px; }
 .admin-denied-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 

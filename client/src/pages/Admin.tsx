@@ -90,6 +90,14 @@ function StatusPill({ status }: { status: string }) {
   return <span className={`admin-status admin-status-${status}`}>{label}</span>;
 }
 
+function isUnauthorizedApiError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { status?: number; code?: string; message?: string };
+  return candidate.status === 401
+    || candidate.code === "PGRST301"
+    || /jwt.{0,20}(expired|invalid)|session.{0,20}(missing|expired)/i.test(candidate.message ?? "");
+}
+
 function MetricCard({ label, value, note, icon: Icon, onClick }: { label: string; value: number; note: string; icon: typeof LayoutDashboard; onClick?: () => void }) {
   return (
     <button className="admin-metric" onClick={onClick} type="button">
@@ -99,7 +107,7 @@ function MetricCard({ label, value, note, icon: Icon, onClick }: { label: string
   );
 }
 
-function LoginPanel({ onSignedIn }: { onSignedIn: () => void }) {
+function LoginPanel({ onSignedIn, notice }: { onSignedIn: () => void; notice?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -127,6 +135,7 @@ function LoginPanel({ onSignedIn }: { onSignedIn: () => void }) {
         <form onSubmit={submit} className="admin-form-stack">
           <label className="admin-field"><span>Email address</span><input autoComplete="username" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
           <label className="admin-field"><span>Password</span><input autoComplete="current-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+          {notice && <p className="admin-inline-notice" role="status">{notice}</p>}
           {error && <p className="admin-inline-error" role="alert"><CircleAlert size={15} />{error}</p>}
           <button className="admin-button admin-button-primary admin-button-wide" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in securely"}</button>
         </form>
@@ -190,7 +199,7 @@ function OpportunityForm({
           <label className="admin-field admin-field-full"><span>Verification source URL(s) {form.publication_status === "published" ? "*" : ""}</span><textarea rows={2} placeholder="https://… (separate multiple links with spaces)" value={form.verification_source_url} onChange={(event) => update("verification_source_url", event.target.value)} /></label>
           <label className="admin-field"><span>Last verified on {form.publication_status === "published" ? "*" : ""}</span><input type="date" value={form.last_verified_on ?? ""} onChange={(event) => update("last_verified_on", event.target.value || null)} /></label>
           <label className="admin-field"><span>Editorial status *</span><select value={form.publication_status} onChange={(event) => update("publication_status", event.target.value as PublicationStatus)}><option value="draft">Draft</option><option value="pending_verification">Pending verification</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
-          <label className="admin-field"><span>Cycle status</span><select value={form.cycle_status_override ?? ""} onChange={(event) => update("cycle_status_override", (event.target.value || null) as CycleOverride)}><option value="">Automatic from dates / legacy notes</option><option value="upcoming">Override: upcoming</option><option value="open">Override: open (official extension)</option><option value="closed">Override: closed</option><option value="withdrawn">Override: withdrawn</option></select><small>Current calculated status: <strong>{cycleStatusLabel(cycleStatus)}</strong></small></label>
+          <label className="admin-field"><span>Cycle status</span><select value={form.cycle_status_override ?? ""} onChange={(event) => update("cycle_status_override", (event.target.value || null) as CycleOverride)}><option value="">Automatic from dates / legacy notes</option><option value="upcoming">Override: upcoming</option><option value="open">Override: open (official extension)</option><option value="closed">Override: closed</option><option value="withdrawn">Override: withdrawn</option><option value="unknown">Override: status unconfirmed</option></select><small>Current calculated status: <strong>{cycleStatusLabel(cycleStatus)}</strong></small></label>
           <label className="admin-field"><span>Optional HTTPS image URL</span><input type="url" inputMode="url" placeholder="https://…" value={form.image_url} onChange={(event) => update("image_url", event.target.value)} /></label>
           <label className="admin-field"><span>Eligibility source URL(s)</span><input value={form.eligibility_source_url} onChange={(event) => update("eligibility_source_url", event.target.value)} placeholder="https://…" /></label>
           <label className="admin-field admin-field-full"><span>Fee source URL(s)</span><input value={form.fee_source_url} onChange={(event) => update("fee_source_url", event.target.value)} placeholder="Use this only to support the no-fee badge" /></label>
@@ -339,6 +348,7 @@ export default function Admin() {
   const [records, setRecords] = useState<OpportunityRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState("");
+  const [recordRefreshKey, setRecordRefreshKey] = useState(0);
   const [section, setSection] = useState<AdminSection>("overview");
   const [editing, setEditing] = useState<OpportunityRecord | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
@@ -357,11 +367,15 @@ export default function Admin() {
       setSession(data.session);
       if (error) setAuthProblem("Could not read the sign-in session. Please reload and try again.");
       setAuthLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setAuthProblem("Could not read the sign-in session. Please reload and try again.");
+      setAuthLoading(false);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setIsAuthorized(nextSession ? null : false);
-      setAuthProblem("");
+      if (event !== "SIGNED_OUT") setAuthProblem("");
     });
     return () => {
       active = false;
@@ -397,18 +411,28 @@ export default function Admin() {
     if (!isAuthorized) return;
     let active = true;
     setRecordsLoading(true);
+    setRecordsError("");
     fetchAdminOpportunities().then((nextRecords) => {
       if (active) {
         setRecords(nextRecords);
         setRecordsError("");
       }
-    }).catch(() => {
-      if (active) setRecordsError("The opportunities could not be loaded. Check the Supabase migration and RLS policies.");
+    }).catch((error) => {
+      if (!active) return;
+      setRecords([]);
+      if (isUnauthorizedApiError(error)) {
+        setAuthProblem("Your administrator session expired or was rejected. Please sign in again.");
+        setSession(null);
+        setIsAuthorized(false);
+        void supabase?.auth.signOut({ scope: "local" }).catch(() => undefined);
+        return;
+      }
+      setRecordsError("The opportunities could not be loaded. Check the Supabase connection and RLS policies, then retry.");
     }).finally(() => {
       if (active) setRecordsLoading(false);
     });
     return () => { active = false; };
-  }, [isAuthorized]);
+  }, [isAuthorized, recordRefreshKey]);
 
   const beginRecordAction = (id: string) => {
     if (activeRecordActions.current.has(id)) return false;
@@ -476,18 +500,25 @@ export default function Admin() {
 
   const signOut = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
-    setSession(null);
-    setIsAuthorized(false);
-    setRecords([]);
-    setSection("overview");
+    setAuthProblem("");
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) setAuthProblem("This device was signed out, but Supabase could not confirm server-side sign-out.");
+    } catch {
+      setAuthProblem("This device was signed out, but Supabase could not confirm server-side sign-out.");
+    } finally {
+      setSession(null);
+      setIsAuthorized(false);
+      setRecords([]);
+      setSection("overview");
+    }
   };
 
   if (!supabaseConfigured || !supabase) {
     return <main className="admin-auth-page"><a className="admin-back-link" href="/"><ArrowLeft size={16} />Back to NijaScholar</a><section className="admin-auth-card admin-config-card"><div className="admin-auth-mark"><ShieldCheck size={23} /></div><p className="admin-eyebrow">PRIVATE WORKSPACE</p><h1>Supabase configuration needed</h1><p>Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in this build environment. The admin workspace stays closed until both public client settings are available.</p></section></main>;
   }
   if (authLoading || (session && authorizationLoading)) return <main className="admin-auth-page"><p className="admin-loading"><RefreshCw size={17} className="admin-spin" />Checking secure administrator access…</p></main>;
-  if (!session) return <LoginPanel onSignedIn={() => setNotice("")} />;
+  if (!session) return <LoginPanel onSignedIn={() => { setNotice(""); setAuthProblem(""); }} notice={authProblem} />;
   if (!isAuthorized) return <main className="admin-auth-page"><section className="admin-auth-card admin-denied-card"><div className="admin-auth-mark admin-auth-mark-warn"><CircleAlert size={23} /></div><p className="admin-eyebrow">ACCESS NOT GRANTED</p><h1>Administrator access required</h1><p>{authProblem || "This signed-in account is not on the NijaScholar administrator allowlist. No dashboard data has been loaded."}</p><div className="admin-denied-actions"><button className="admin-button admin-button-quiet" onClick={signOut}><LogOut size={16} />Sign out</button><a className="admin-button admin-button-quiet" href="/">Return to directory</a></div></section></main>;
 
   const currentSection = sectionItems.find((item) => item.id === section)!;
@@ -504,7 +535,7 @@ export default function Admin() {
       <section className="admin-main">
         <header className="admin-topbar"><span className="admin-topbar-title">{pageTitle}</span><span className="admin-secure-badge"><span />Secure workspace</span></header>
         <div className="admin-content">
-          {recordsError && <p className="admin-banner-error" role="alert"><CircleAlert size={16} />{recordsError}<button onClick={() => setRecordsError("")} aria-label="Dismiss error"><X size={15} /></button></p>}
+          {recordsError && <p className="admin-banner-error" role="alert"><CircleAlert size={16} />{recordsError}<button className="admin-banner-retry" type="button" onClick={() => { setRecordsError(""); setRecordRefreshKey((current) => current + 1); }}>Retry</button><button type="button" onClick={() => setRecordsError("")} aria-label="Dismiss error"><X size={15} /></button></p>}
           {notice && <p className="admin-banner-success" role="status"><Check size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss notice"><X size={15} /></button></p>}
           {recordsLoading ? <div className="admin-loading"><RefreshCw size={17} className="admin-spin" />Loading opportunity records…</div> : editing !== undefined ? <OpportunityForm initial={editing ?? undefined} onCancel={() => setEditing(undefined)} onSave={handleSave} saving={saving} /> : section === "overview" ? <Overview records={records} setSection={setSection} /> : section === "settings" ? <SettingsView session={session} onSignOut={signOut} /> : recordSection ? <RecordsView section={recordSection} records={records} pendingActionIds={pendingRecordActions} onAdd={() => setEditing(null)} onEdit={(record) => setEditing(record)} onArchive={(record) => void changeStatus(record, "archived")} onRestore={(record) => void changeStatus(record, "pending_verification")} onDelete={(record) => void deleteRecord(record)} onPublish={(record) => void changeStatus(record, record.publication_status === "published" ? "pending_verification" : "published")} /> : null}
         </div>
